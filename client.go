@@ -22,10 +22,11 @@ var defaultRedirectFunc = func(req *http.Request, via []*http.Request) error {
 }
 
 type HttpClient interface {
-	GetCookies(u *url.URL) []*http.Cookie
-	SetCookies(u *url.URL, cookies []*http.Cookie)
-	SetCookieJar(jar http.CookieJar)
-	GetCookieJar() http.CookieJar
+        GetCookies(u *url.URL) []*http.Cookie
+        GetAllCookies() map[string][]*http.Cookie
+        SetCookies(u *url.URL, cookies []*http.Cookie)
+        SetCookieJar(jar http.CookieJar)
+        GetCookieJar() http.CookieJar
 	SetProxy(proxyUrl string) error
 	GetProxy() string
 	SetFollowRedirect(followRedirect bool)
@@ -276,13 +277,31 @@ func (c *httpClient) applyProxy() error {
 
 // GetCookies returns the cookies in the client's cookie jar for a given URL.
 func (c *httpClient) GetCookies(u *url.URL) []*http.Cookie {
-	c.logger.Debug(fmt.Sprintf("get cookies for url: %s", u.String()))
-	if c.Jar == nil {
-		c.logger.Warn("you did not setup a cookie jar")
-		return nil
-	}
+        c.logger.Debug(fmt.Sprintf("get cookies for url: %s", u.String()))
+        if c.Jar == nil {
+                c.logger.Warn("you did not setup a cookie jar")
+                return nil
+        }
 
-	return c.Jar.Cookies(u)
+        return c.Jar.Cookies(u)
+}
+
+// GetAllCookies exports all cookies stored in the client's cookie jar grouped by host key.
+func (c *httpClient) GetAllCookies() map[string][]*http.Cookie {
+        c.logger.Debug("get all cookies from cookie jar")
+
+        if c.Jar == nil {
+                c.logger.Warn("you did not setup a cookie jar")
+                return nil
+        }
+
+        cookieJar, ok := c.Jar.(CookieJar)
+        if !ok {
+                c.logger.Warn("cookie jar does not support exporting all cookies")
+                return nil
+        }
+
+        return cookieJar.GetAllCookies()
 }
 
 // SetCookies sets a list of cookies for a given URL in the client's cookie jar.
