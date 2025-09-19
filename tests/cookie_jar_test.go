@@ -173,7 +173,7 @@ func TestClient_SkipExistingCookiesOnSetCookiesResponse(t *testing.T) {
 }
 
 func TestClient_ExcludeExpiredCookiesFromRequest(t *testing.T) {
-	jar := tls_client.NewCookieJar()
+        jar := tls_client.NewCookieJar()
 
 	options := []tls_client.HttpClientOption{
 		tls_client.WithClientProfile(profiles.Chrome_133),
@@ -217,7 +217,57 @@ func TestClient_ExcludeExpiredCookiesFromRequest(t *testing.T) {
 		Value:  "test1",
 		MaxAge: -1,
 	}
-	client.SetCookies(u, []*http.Cookie{cookieExpireExisting})
+        client.SetCookies(u, []*http.Cookie{cookieExpireExisting})
 
-	assert.Equal(t, 0, len(client.GetCookies(u)))
+        assert.Equal(t, 0, len(client.GetCookies(u)))
+}
+
+func TestClient_GetAllCookies(t *testing.T) {
+        jar := tls_client.NewCookieJar()
+
+        options := []tls_client.HttpClientOption{
+                tls_client.WithClientProfile(profiles.Chrome_133),
+                tls_client.WithCookieJar(jar),
+        }
+
+        client, err := tls_client.NewHttpClient(tls_client.NewNoopLogger(), options...)
+        if err != nil {
+                t.Fatal(err)
+        }
+
+        firstURL := &url.URL{
+                Scheme: "https",
+                Host:   "shop.example.com",
+                Path:   "/checkout",
+        }
+
+        secondURL := &url.URL{
+                Scheme: "https",
+                Host:   "testhost.de",
+                Path:   "/",
+        }
+
+        firstCookie := &http.Cookie{
+                Name:   "session",
+                Value:  "abc",
+                MaxAge: 1,
+        }
+
+        secondCookie := &http.Cookie{
+                Name:   "cart",
+                Value:  "123",
+                MaxAge: 1,
+        }
+
+        client.SetCookies(firstURL, []*http.Cookie{firstCookie})
+        client.SetCookies(secondURL, []*http.Cookie{secondCookie})
+
+        allCookies := client.GetAllCookies()
+
+        assert.NotNil(t, allCookies)
+        assert.Equal(t, 2, len(allCookies))
+        assert.Equal(t, 1, len(allCookies["example.com"]))
+        assert.Equal(t, 1, len(allCookies["testhost.de"]))
+        assert.Equal(t, "session", allCookies["example.com"][0].Name)
+        assert.Equal(t, "cart", allCookies["testhost.de"][0].Name)
 }

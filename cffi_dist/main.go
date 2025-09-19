@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/url"
+	"strings"
 	"sync"
 	"unsafe"
 
@@ -196,6 +197,125 @@ func addCookiesToSession(addCookiesParams *C.char) *C.char {
 		clientErr := tls_client_cffi_src.NewTLSClientError(marshallError)
 
 		return handleErrorResponse(cookiesInput.SessionId, true, clientErr)
+	}
+
+	responseString := C.CString(string(jsonResponse))
+
+	unsafePointersLck.Lock()
+	unsafePointers[out.Id] = responseString
+	unsafePointersLck.Unlock()
+
+	return responseString
+}
+
+//export getAllCookiesFromSession
+func getAllCookiesFromSession(getAllCookiesParams *C.char) *C.char {
+	getAllCookiesParamsJson := C.GoString(getAllCookiesParams)
+
+	cookiesInput := tls_client_cffi_src.GetAllCookiesFromSessionInput{}
+	marshallError := json.Unmarshal([]byte(getAllCookiesParamsJson), &cookiesInput)
+
+	if marshallError != nil {
+	        clientErr := tls_client_cffi_src.NewTLSClientError(marshallError)
+
+	        return handleErrorResponse("", false, clientErr)
+	}
+
+	tlsClient, err := tls_client_cffi_src.GetClient(cookiesInput.SessionId)
+	if err != nil {
+	        clientErr := tls_client_cffi_src.NewTLSClientError(err)
+
+	        return handleErrorResponse(cookiesInput.SessionId, true, clientErr)
+	}
+
+	allCookiesByHost := tlsClient.GetAllCookies()
+
+	var allCookies []*http.Cookie
+	for _, cookies := range allCookiesByHost {
+	        allCookies = append(allCookies, cookies...)
+	}
+
+	out := tls_client_cffi_src.CookiesFromSessionOutput{
+	        Id:      uuid.New().String(),
+	        Cookies: transformCookies(allCookies),
+	}
+
+	jsonResponse, marshallError := json.Marshal(out)
+
+	if marshallError != nil {
+	        clientErr := tls_client_cffi_src.NewTLSClientError(marshallError)
+
+	        return handleErrorResponse(cookiesInput.SessionId, true, clientErr)
+	}
+
+	responseString := C.CString(string(jsonResponse))
+
+	unsafePointersLck.Lock()
+	unsafePointers[out.Id] = responseString
+	unsafePointersLck.Unlock()
+
+	return responseString
+}
+
+//export setCookiesToSession
+func setCookiesToSession(setCookiesParams *C.char) *C.char {
+	setCookiesParamsJson := C.GoString(setCookiesParams)
+
+	cookiesInput := tls_client_cffi_src.SetCookiesToSessionInput{}
+	marshallError := json.Unmarshal([]byte(setCookiesParamsJson), &cookiesInput)
+
+	if marshallError != nil {
+	        clientErr := tls_client_cffi_src.NewTLSClientError(marshallError)
+
+	        return handleErrorResponse("", false, clientErr)
+	}
+
+	tlsClient, err := tls_client_cffi_src.GetClient(cookiesInput.SessionId)
+	if err != nil {
+	        clientErr := tls_client_cffi_src.NewTLSClientError(err)
+
+	        return handleErrorResponse(cookiesInput.SessionId, true, clientErr)
+	}
+
+	httpCookies := buildCookies(cookiesInput.Cookies)
+
+	for _, cookie := range httpCookies {
+		domain := strings.TrimSpace(cookie.Domain)
+		cookie.Domain = domain
+		host := strings.TrimPrefix(domain, ".")
+
+	        if host == "" {
+	                clientErr := tls_client_cffi_src.NewTLSClientError(fmt.Errorf("cookie %s does not specify a domain", cookie.Name))
+
+	                return handleErrorResponse(cookiesInput.SessionId, true, clientErr)
+	        }
+
+	        if cookie.Path == "" {
+	                cookie.Path = "/"
+	        } else if !strings.HasPrefix(cookie.Path, "/") {
+	                cookie.Path = "/" + cookie.Path
+	        }
+
+	        u := &url.URL{
+	                Scheme: "https",
+	                Host:   host,
+	                Path:   cookie.Path,
+	        }
+
+	        tlsClient.SetCookies(u, []*http.Cookie{cookie})
+	}
+
+	out := tls_client_cffi_src.DestroyOutput{
+	        Id:      uuid.New().String(),
+	        Success: true,
+	}
+
+	jsonResponse, marshallError := json.Marshal(out)
+
+	if marshallError != nil {
+	        clientErr := tls_client_cffi_src.NewTLSClientError(marshallError)
+
+	        return handleErrorResponse(cookiesInput.SessionId, true, clientErr)
 	}
 
 	responseString := C.CString(string(jsonResponse))
